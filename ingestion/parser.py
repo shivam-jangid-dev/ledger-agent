@@ -178,45 +178,95 @@ def chunk_by_section(text_by_page, source_file):
     return final_chunks
 
 # TODO: search across all extracted tables, not just one hardcoded page
-def lookup_metric(cleaned_rows, label_query, year = None):
-    year_columns = {2023: 0, 2024: 1, 2025: 2}
+def lookup_metric(cleaned_rows, label_query, year=None):
+    """
+    Finds table rows matching label_query and returns their value(s).
+    Assumes the LAST value in each row's list is always the most recent year (2025),
+    second-to-last is the prior year (2024), etc. — robust to rows with
+    different numbers of reported years.
+    """
     matches = [
         row for row in cleaned_rows
         if label_query.lower() in row["label"].lower()
     ]
-
+    
     if not matches:
         return None
-
-    result = []
+    
+    # 2025 = -1 (last), 2024 = -2, 2023 = -3
+    year_offset = {2025: -1, 2024: -2, 2023: -3}
+    
+    results = []
     for row in matches:
         entry = {
             "label": row["label"],
             "page_number": row["page_number"],
             "source_file": row["source_file"],
         }
-        if year and year in year_columns:
-            idx = year_columns[year]
-            if idx < len(row["value"]):
-                entry["value"] = row["value"][idx]
+        if year and year in year_offset:
+            offset = year_offset[year]
+            if abs(offset) <= len(row["value"]):
+                entry["value"] = row["value"][offset]
                 entry["year"] = year
         else:
-            entry["value"] = row["value"]
-        result.append(entry)
-    return result
+            entry["values"] = row["value"]
+        results.append(entry)
+    
+    return results
+def split_merged_table(cleaned_rows, split_after_label):
+    """
+    Splits one cleaned table into two, where the second table starts
+    right after the row matching split_after_label (inclusive).
+    Use when pdfplumber merges two visually distinct tables into one.
+    """
+    split_index = None
+    for i, row in enumerate(cleaned_rows):
+        if row["label"].strip() == split_after_label:
+            split_index = i + 1
+            break
+    if split_index is None:
+        return cleaned_rows, []
+    return cleaned_rows[:split_index], cleaned_rows[split_index:]
 
 if __name__ == "__main__":
     pdf_path = "NASDAQ_ABNB_2025.pdf"
-    start_page = 82
-    end_page = 44
 
-    tables = extract_tables_from_pages(pdf_path, start_page)
-    cleaned_data_page_82 = clean_table(tables[0], start_page, 0, pdf_path)
-    results = lookup_metric(cleaned_data_page_82, "revenue", year=2025)
-    print(results)
+    # Step 1: extract and print everything normally, no splitting yet
+    all_cleaned_tables = {}  # keyed by (page, table_index)
 
-    results = lookup_metric(cleaned_data_page_82, "net income")
-    print(results)
+    for page_num in [39, 40, 41]:
+        tables = extract_tables_from_pages(pdf_path, page_num)
+        print(f"\n=== Page {page_num}: {len(tables)} table(s) ===")
+        for i, t in enumerate(tables):
+            cleaned = clean_table(t, page_num, i, pdf_path)
+            all_cleaned_tables[(page_num, i)] = cleaned
+            for row in cleaned:
+                print(f"  [{i}] {row['label']}: {row['value']}")
+
+    # Step 2: now specifically split the merged table on page 41, index 1
+    print("\n=== Splitting page 41, table 1 (GBV + Revenue merged) ===")
+    merged_table = all_cleaned_tables[(41, 1)]
+    gbv_table, revenue_by_region_table = split_merged_table(
+        merged_table, split_after_label="Total"
+    )
+    merged_table = all_cleaned_tables[(41, 0)]
+    nights_seats_table, gbv_table = split_merged_table(merged_table, split_after_label="Total")
+
+    print("Nights and Seats Booked table:")
+    for row in nights_seats_table:
+        print(f"  {row['label']}: {row['value']}")
+
+    print("\nGBV table:")
+    for row in gbv_table:
+        print(f"  {row['label']}: {row['value']}")
+
+    print("\nGBV table:")
+    for row in gbv_table:
+        print(f"  {row['label']}: {row['value']}")
+
+    print("\nRevenue by region table:")
+    for row in revenue_by_region_table:
+        print(f"  {row['label']}: {row['value']}")
 
     # text_by_page = extract_narrative_text("NASDAQ_ABNB_2025.pdf", 36, 44)
     # chunks = chunk_by_section(text_by_page, "NASDAQ_ABNB_2025.pdf")
