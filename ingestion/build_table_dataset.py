@@ -1,4 +1,4 @@
-from parser import clean_table, extract_tables_from_pages, split_merged_table
+from ingestion.parser import clean_table, extract_tables_from_pages, split_merged_table
 
 
 def build_full_table_dataset(pdf_path):

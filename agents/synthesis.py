@@ -1,9 +1,29 @@
 
 import json
+import os
 from groq import Groq
 from dotenv import load_dotenv
 load_dotenv()
 client = Groq()
+
+
+def get_model_name():
+    preferred = os.getenv("GROQ_MODEL")
+    candidates = []
+    if preferred:
+        candidates.append(preferred)
+    candidates.extend([
+        "openai/gpt-oss-120b",
+        "llama-3.1-70b-versatile",
+        "llama-3.1-8b-instant",
+    ])
+
+    seen = set()
+    for model_name in candidates:
+        if model_name and model_name not in seen:
+            seen.add(model_name)
+            return model_name
+    return "openai/gpt-oss-120b"
 
 SYNTHESIS_PROMPT = """You are a financial analyst assistant. Answer the user's question using 
 ONLY the data provided below. Do not use any outside knowledge or make up numbers.
@@ -41,10 +61,10 @@ def synthesis_node(state):
     ) or "None provided."
 
     response = client.chat.completions.create(
-        model = "llama-3.1-8b-instant",  # Use a Groq-hosted model
-        max_tokens = 300,
-        timeout = 30.0,
-        messages = [
+        model=get_model_name(),
+        max_tokens=400,
+        timeout=30.0,
+        messages=[
             {
                 "role": "user",
                 "content": SYNTHESIS_PROMPT.format(

@@ -1,9 +1,29 @@
 
 import json
+import os
 from groq import Groq
 from dotenv import load_dotenv
 load_dotenv()
 client = Groq()
+
+
+def get_model_name():
+    preferred = os.getenv("GROQ_MODEL")
+    candidates = []
+    if preferred:
+        candidates.append(preferred)
+    candidates.extend([
+        "openai/gpt-oss-120b",
+        "llama-3.1-70b-versatile",
+        "llama-3.1-8b-instant",
+    ])
+
+    seen = set()
+    for model_name in candidates:
+        if model_name and model_name not in seen:
+            seen.add(model_name)
+            return model_name
+    return "openai/gpt-oss-120b"
 
 VERIFIER_PROMPT = """You are a fact-checking agent. Below is a draft answer and the source data 
 it was supposed to be based on. Check whether every factual claim in the draft is actually 
@@ -30,9 +50,9 @@ def verifier_node(state):
     )
     
     response = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
+        model=get_model_name(),
         response_format={"type": "json_object"},
-        max_tokens=300,
+        max_tokens=800,
         timeout=30.0,
         messages=[{
             "role": "user",

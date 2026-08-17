@@ -1,9 +1,29 @@
 import json
+import os
 from groq import Groq
 from dotenv import load_dotenv
 load_dotenv()
 
 client = Groq()
+
+
+def get_model_name():
+    preferred = os.getenv("GROQ_MODEL")
+    candidates = []
+    if preferred:
+        candidates.append(preferred)
+    candidates.extend([
+        "openai/gpt-oss-120b",
+        "llama-3.1-70b-versatile",
+        "llama-3.1-8b-instant",
+    ])
+
+    seen = set()
+    for model_name in candidates:
+        if model_name and model_name not in seen:
+            seen.add(model_name)
+            return model_name
+    return "openai/gpt-oss-120b"
 
 PLANNER_PROMPT = """You are a planning agent for a financial document Q&A system.
 Given a user's question about a company's 10-K filing, decide:
@@ -26,9 +46,9 @@ def planner_node(state):
     question = state["question"].lower()
 
     response = client.chat.completions.create(
-        model="llama-3.1-8b-instant",  # Use a Groq-hosted model
-        response_format={"type": "json_object"},  # Enforces valid JSON mode
-        max_tokens=200,
+        model=get_model_name(),
+        response_format={"type": "json_object"},
+        max_tokens=400,
         timeout=30.0,
         messages=[{"role": "user", "content": PLANNER_PROMPT.format(question=question)}]
     )

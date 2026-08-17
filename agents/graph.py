@@ -1,11 +1,18 @@
 # agents/graph.py
+import os
+import sys
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
 from langgraph.graph import StateGraph, END
-from state import AgentState
-from planner import planner_node          # now the real LLM version
-from retrivers import table_retriever_node, narrative_retriever_node, resolve_pdf_path
-from synthesis import synthesis_node       # now the real LLM version
-from verifier import verifier_node
-from ingestion.parser import chunk_by_section, clean_table, extract_narrative_text, extract_tables_from_pages         # now the real LLM version
+from agents.state import AgentState
+from agents.planner import planner_node
+from agents.retrivers import table_retriever_node, narrative_retriever_node, resolve_pdf_path
+from agents.synthesis import synthesis_node
+from agents.verifier import verifier_node
+from ingestion.parser import chunk_by_section, clean_table, extract_narrative_text, extract_tables_from_pages
 
 def build_graph():
     graph = StateGraph(AgentState)

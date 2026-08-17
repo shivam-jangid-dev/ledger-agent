@@ -178,13 +178,37 @@ def chunk_by_section(text_by_page, source_file):
     return final_chunks
 
 # TODO: search across all extracted tables, not just one hardcoded page
-def lookup_metric(cleaned_rows, label_query, year=None):
+def parse_table_value(raw_values):
     """
-    Finds table rows matching label_query and returns their value(s).
-    Assumes the LAST value in each row's list is always the most recent year (2025),
-    second-to-last is the prior year (2024), etc. — robust to rows with
-    different numbers of reported years.
+    Returns just the actual dollar/count figures from a row, handling two shapes:
+    - Clean: ['9,917', '11,102', '12,241'] -> returned as-is
+    - Percent-annotated: ['11,102', '100', '%', '12,241', '100', '%', '10', '%']
+      -> every 3rd element starting at 0 is a real value; the rest are 
+         percent-of-total or percent-change figures to discard.
     """
+    if '%' not in raw_values:
+        return raw_values
+    
+    # percent-annotated shape: value, pct, '%', value, pct, '%', ..., change_pct, '%'
+    values = []
+    i = 0
+    while i < len(raw_values):
+        if raw_values[i] == '%':
+            i += 1
+            continue
+        # a real value looks like a number with digits (possibly with commas/parens)
+        # the pct-of-total right after it is usually a plain small number without commas
+        values.append(raw_values[i])
+        i += 1
+        # skip the following percent-of-total number, then the '%' sign
+        if i < len(raw_values) and raw_values[i] != '%':
+            i += 1  # skip the percent number
+        if i < len(raw_values) and raw_values[i] == '%':
+            i += 1  # skip the '%' symbol
+    
+    # last item is typically the %-change value, not a dollar figure - drop if lone trailing number
+    return values
+def lookup_metric(cleaned_rows, label_query, year=None, prefer_total=True):
     matches = [
         row for row in cleaned_rows
         if label_query.lower() in row["label"].lower()
@@ -193,11 +217,17 @@ def lookup_metric(cleaned_rows, label_query, year=None):
     if not matches:
         return None
     
-    # 2025 = -1 (last), 2024 = -2, 2023 = -3
-    year_offset = {2025: -1, 2024: -2, 2023: -3}
+    # if multiple matches and one is literally the "Total" row, prefer it
+    # when the question doesn't specify a region
+    if prefer_total and len(matches) > 1:
+        total_matches = [r for r in matches if "total" in r["label"].lower()]
+        if total_matches:
+            matches = total_matches
     
+    year_offset = {2025: -1, 2024: -2, 2023: -3}
     results = []
     for row in matches:
+        values = parse_table_value(row["value"])
         entry = {
             "label": row["label"],
             "page_number": row["page_number"],
@@ -205,11 +235,11 @@ def lookup_metric(cleaned_rows, label_query, year=None):
         }
         if year and year in year_offset:
             offset = year_offset[year]
-            if abs(offset) <= len(row["value"]):
-                entry["value"] = row["value"][offset]
+            if abs(offset) <= len(values):
+                entry["value"] = values[offset]
                 entry["year"] = year
         else:
-            entry["values"] = row["value"]
+            entry["values"] = values
         results.append(entry)
     
     return results
